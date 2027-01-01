@@ -7,7 +7,7 @@ __pycache__/
 # Rust
 target/
 
-# OMR raw data & local weights
+# OMR raw data, local weights & training notebooks
 omr/models/
 omr/raw/
 omr/out/
@@ -16,6 +16,7 @@ omr/samples/*.pdf
 omr/samples/*.png
 omr/samples/*.jpg
 omr/public_drum_pages/raw/
+omr/colab_drum_omr*.ipynb
 
 # OS / editors
 .DS_Store
