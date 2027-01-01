@@ -2773,7 +2773,7 @@ impl DrumBenchApp {
         )
     }
 
-    /// Import a chart from a supported file path.
+    /// Import a chart from a supported file path (or run OMR on an image/PDF).
     pub fn import_chart_file_from_path(&mut self, path: &str) -> Result<String, String> {
         let trimmed = path.trim();
         if trimmed.is_empty() {
@@ -2781,20 +2781,49 @@ impl DrumBenchApp {
             self.library.flash = Some(Flash::err(message));
             return Err(message.to_string());
         }
+
+        let (import_path, omr_cleanup, omr_note) = if is_omr_image_path(trimmed) {
+            match run_omr_scan(trimmed) {
+                Ok((xml_path, tmp_dir, model_label)) => (
+                    xml_path.to_string_lossy().to_string(),
+                    Some(tmp_dir),
+                    Some(model_label),
+                ),
+                Err(message) => {
+                    self.library.flash = Some(Flash::err(message.clone()));
+                    return Err(message);
+                }
+            }
+        } else {
+            (trimmed.to_string(), None, None)
+        };
+
         let options = ImportOptions::default();
-        let result = match import_chart_file(trimmed, &self.profile, &options) {
+        let result = match import_chart_file(&import_path, &self.profile, &options) {
             Ok(result) => result,
             Err(error) => {
+                if let Some(dir) = omr_cleanup {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
                 let message = format!("Import failed: {error}");
                 self.library.flash = Some(Flash::err(message.clone()));
                 return Err(message);
             }
         };
+        if let Some(dir) = omr_cleanup {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+
         let warnings = result.warnings.clone();
         let format = result.source_format.clone();
         let event_count = result.chart.events.len();
         let id = self.save_new_chart(result.chart)?;
-        let mut flash = format!("Imported {format} chart ({event_count} notes).");
+        let mut flash = match omr_note {
+            Some(model_label) => {
+                format!("Scanned with OMR ({model_label}) and imported {event_count} notes.")
+            }
+            None => format!("Imported {format} chart ({event_count} notes)."),
+        };
         if !warnings.is_empty() {
             flash.push_str(&format!(
                 " {} warning(s): {}",
@@ -4504,4 +4533,146 @@ fn normalize_hits(hits: &[HitEvent], session_start_ns: Option<i64>) -> Vec<HitEv
             hit
         })
         .collect()
+}
+
+/// Returns true when a file path is a drum-sheet image or PDF that should run through OMR.
+fn is_omr_image_path(path: &str) -> bool {
+    let ext = Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase());
+    matches!(
+        ext.as_deref(),
+        Some("png" | "jpg" | "jpeg" | "webp" | "bmp" | "tif" | "tiff" | "pdf")
+    )
+}
+
+/// Locate the repository root (containing `omr/`) and the best available OMR model file.
+fn resolve_omr_root_and_model() -> Result<(PathBuf, PathBuf), String> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors().take(5) {
+            if ancestor.join("omr").is_dir() {
+                roots.push(ancestor.to_path_buf());
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors().take(6) {
+            if ancestor.join("omr").is_dir() && !roots.iter().any(|r| r == ancestor) {
+                roots.push(ancestor.to_path_buf());
+            }
+        }
+    }
+    let Some(root) = roots.into_iter().next() else {
+        return Err(
+            "OMR pipeline folder (`omr/`) not found. Launch from the drumbench repo or set DRUM_BENCH_OMR_MODEL.".to_string(),
+        );
+    };
+
+    if let Ok(explicit) = std::env::var("DRUM_BENCH_OMR_MODEL") {
+        let p = PathBuf::from(explicit.trim());
+        if p.is_file() {
+            return Ok((root, p));
+        }
+        return Err(format!("DRUM_BENCH_OMR_MODEL file not found: {}", p.display()));
+    }
+
+    let candidates = [
+        "drum_yolo11l_a100_final.pt",
+        "best.onnx",
+        "drum_yolo11s_fast.onnx",
+        "best.pt",
+    ];
+    let models_dir = root.join("omr").join("models");
+    for name in candidates {
+        let p = models_dir.join(name);
+        if p.is_file() {
+            return Ok((root, p));
+        }
+    }
+    Err(format!(
+        "No OMR model found in {}. Place best.onnx / drum_yolo11l_a100_final.pt there or set DRUM_BENCH_OMR_MODEL.",
+        models_dir.display()
+    ))
+}
+
+/// Run `python3 -m omr.scan_page` on an image/PDF and return `(musicxml_path, temp_dir, model_name)`.
+fn run_omr_scan(input_path: &str) -> Result<(PathBuf, PathBuf, String), String> {
+    let input = Path::new(input_path);
+    if !input.is_file() {
+        return Err(format!("OMR input file not found: {}", input.display()));
+    }
+    let (repo_root, model_path) = resolve_omr_root_and_model()?;
+    let model_label = model_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("model")
+        .to_string();
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let out_dir = std::env::temp_dir().join(format!("drum-bench-omr-{stamp}"));
+    std::fs::create_dir_all(&out_dir)
+        .map_err(|e| format!("Could not create temp OMR folder: {e}"))?;
+
+    let python = std::env::var("DRUM_BENCH_PYTHON")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "python3".to_string());
+
+    let output = std::process::Command::new(&python)
+        .current_dir(&repo_root)
+        .args([
+            "-m",
+            "omr.scan_page",
+            input_path,
+            "--model",
+            &model_path.to_string_lossy(),
+            "--page",
+            "1",
+            "--time-sig",
+            "auto",
+            "--out",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .map_err(|e| {
+            let _ = std::fs::remove_dir_all(&out_dir);
+            format!("Failed to start `{python} -m omr.scan_page`: {e}")
+        })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let detail = stderr.lines().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join(" | ");
+        let _ = std::fs::remove_dir_all(&out_dir);
+        return Err(if detail.is_empty() {
+            format!("OMR scan failed with exit code {}.", output.status)
+        } else {
+            format!("OMR scan failed: {detail}")
+        });
+    }
+
+    let xml_path = std::fs::read_dir(&out_dir)
+        .ok()
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("musicxml"))
+                .unwrap_or(false)
+        });
+
+    match xml_path {
+        Some(path) => Ok((path, out_dir, model_label)),
+        None => {
+            let _ = std::fs::remove_dir_all(&out_dir);
+            Err("OMR scan completed but produced no .musicxml file.".to_string())
+        }
+    }
 }

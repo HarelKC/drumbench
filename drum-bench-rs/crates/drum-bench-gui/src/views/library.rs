@@ -226,7 +226,7 @@ pub fn show(app: &mut DrumBenchApp, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut app.library.file_path)
-                            .hint_text("/path/to/chart.musicxml")
+                            .hint_text("/path/to/chart.musicxml or page.png/.pdf")
                             .desired_width(260.0),
                     );
                     if theme::secondary_button(ui, "Import file").clicked() {
@@ -239,7 +239,7 @@ pub fn show(app: &mut DrumBenchApp, ui: &mut Ui) {
                 ui.add_space(4.0);
                 theme::caption(
                     ui,
-                    "Supports .musicxml, .xml, .mxl, .mid, .midi, .abc, .txt and .tab — or drop a file onto this window.",
+                    "Supports .musicxml, .xml, .mxl, .mid, .midi, .abc, .txt, .tab, plus drum-sheet images/PDFs (.png, .jpg, .pdf via OMR) — or drop a file here.",
                 );
             });
 
