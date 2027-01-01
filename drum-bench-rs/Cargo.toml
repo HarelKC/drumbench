@@ -1,0 +1,9 @@
+[workspace]
+members = [
+    "crates/drum-bench-core",
+    "crates/drum-bench-storage",
+    "crates/drum-bench-midi",
+    "crates/drum-bench-audio",
+    "crates/drum-bench-gui",
+]
+resolver = "2"

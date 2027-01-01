@@ -1,0 +1,34 @@
+name: yamaha_dtx
+description: >-
+  Yamaha DTX series default note map with three toms, two crashes, three-zone
+  ride and hi-hat control change.
+device_match:
+  - DTX
+  - DTX-PRO
+  - DTX900
+  - Yamaha
+hihat_cc: 4
+hihat_invert: false
+positional_cc: null
+choke_aftertouch: true
+notes:
+  36: {pad: kick, group: kick, zone: head}
+  38: {pad: snare_head, group: snare, zone: head}
+  40: {pad: snare_rim, group: snare, zone: rim}
+  37: {pad: snare_xstick, group: snare, zone: xstick}
+  48: {pad: tom1_head, group: tom1, zone: head}
+  50: {pad: tom1_rim, group: tom1, zone: rim}
+  47: {pad: tom2_head, group: tom2, zone: head}
+  39: {pad: tom2_rim, group: tom2, zone: rim}
+  45: {pad: tom3_head, group: tom3, zone: head}
+  43: {pad: tom3_rim, group: tom3, zone: rim}
+  49: {pad: crash1_bow, group: crash1, zone: bow}
+  55: {pad: crash1_edge, group: crash1, zone: edge}
+  57: {pad: crash2_bow, group: crash2, zone: bow}
+  52: {pad: crash2_edge, group: crash2, zone: edge}
+  51: {pad: ride_bow, group: ride, zone: bow}
+  53: {pad: ride_bell, group: ride, zone: bell}
+  59: {pad: ride_edge, group: ride, zone: edge}
+  46: {pad: hihat_open, group: hihat, zone: open}
+  42: {pad: hihat_closed, group: hihat, zone: closed}
+  44: {pad: hihat_pedal, group: hihat, zone: pedal}

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Rust
+target/
+
+# OMR raw data & local weights
+omr/models/
+omr/raw/
+omr/out/
+omr/outputs/
+omr/samples/*.pdf
+omr/samples/*.png
+omr/samples/*.jpg
+omr/public_drum_pages/raw/
+
+# OS / editors
+.DS_Store
+.cache/

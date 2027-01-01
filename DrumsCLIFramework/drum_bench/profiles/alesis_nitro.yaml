@@ -1,0 +1,25 @@
+name: alesis_nitro
+description: >-
+  Alesis Nitro / Nitro Mesh standard note map. No positional sensing and no
+  hi-hat control inversion.
+device_match:
+  - Nitro Mesh
+  - Nitro
+  - Alesis
+hihat_cc: 4
+hihat_invert: false
+positional_cc: null
+choke_aftertouch: false
+notes:
+  36: {pad: kick, group: kick, zone: head}
+  38: {pad: snare_head, group: snare, zone: head}
+  40: {pad: snare_rim, group: snare, zone: rim}
+  48: {pad: tom1_head, group: tom1, zone: head}
+  45: {pad: tom2_head, group: tom2, zone: head}
+  43: {pad: tom3_head, group: tom3, zone: head}
+  49: {pad: crash1_bow, group: crash1, zone: bow}
+  57: {pad: crash2_bow, group: crash2, zone: bow}
+  51: {pad: ride_bow, group: ride, zone: bow}
+  46: {pad: hihat_open, group: hihat, zone: open}
+  42: {pad: hihat_closed, group: hihat, zone: closed}
+  44: {pad: hihat_pedal, group: hihat, zone: pedal}

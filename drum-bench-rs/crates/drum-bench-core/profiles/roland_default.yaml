@@ -1,0 +1,44 @@
+name: roland_default
+description: >-
+  Roland V-Drums default note map (TD series) including positional sensing,
+  hi-hat control change and cymbal choking.
+device_match:
+  - TD-25
+  - TD-17
+  - TD-27
+  - TD-50
+  - TD-07
+  - TD-11
+  - TD-15
+  - Roland
+hihat_cc: 4
+# The TD-25 sends pedal position 0..90, not 0..127 ("HH Note# Border" defaults
+# to 90). Declaring it here keeps the doctor from reporting a healthy pedal as
+# half-travelled.
+hihat_cc_max: 90
+hihat_invert: false
+positional_cc: 16
+choke_aftertouch: true
+notes:
+  36: {pad: kick, group: kick, zone: head}
+  38: {pad: snare_head, group: snare, zone: head}
+  40: {pad: snare_rim, group: snare, zone: rim}
+  37: {pad: snare_xstick, group: snare, zone: xstick}
+  48: {pad: tom1_head, group: tom1, zone: head}
+  50: {pad: tom1_rim, group: tom1, zone: rim}
+  45: {pad: tom2_head, group: tom2, zone: head}
+  47: {pad: tom2_rim, group: tom2, zone: rim}
+  43: {pad: tom3_head, group: tom3, zone: head}
+  58: {pad: tom3_rim, group: tom3, zone: rim}
+  49: {pad: crash1_bow, group: crash1, zone: bow}
+  55: {pad: crash1_edge, group: crash1, zone: edge}
+  57: {pad: crash2_bow, group: crash2, zone: bow}
+  52: {pad: crash2_edge, group: crash2, zone: edge}
+  51: {pad: ride_bow, group: ride, zone: bow}
+  53: {pad: ride_bell, group: ride, zone: bell}
+  59: {pad: ride_edge, group: ride, zone: edge}
+  46: {pad: hihat_open_bow, group: hihat, zone: open_bow}
+  26: {pad: hihat_open_edge, group: hihat, zone: open_edge}
+  42: {pad: hihat_closed_bow, group: hihat, zone: closed_bow}
+  22: {pad: hihat_closed_edge, group: hihat, zone: closed_edge}
+  44: {pad: hihat_pedal, group: hihat, zone: pedal}
