@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    name: Python CLI tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: DrumsCLIFramework
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install system MIDI deps
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libjack-dev
+      - name: Install package and test deps
+        run: python -m pip install -e ".[dev]"
+      - name: Run pytest
+        run: pytest
+
+  rust:
+    name: Rust core & storage tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: drum-bench-rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: drum-bench-rs
+      - name: Test core and storage crates
+        run: cargo test -p drum-bench-core -p drum-bench-storage

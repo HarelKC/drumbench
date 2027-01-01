@@ -4,7 +4,7 @@ For playing the actual kit through the app. Both the Python CLI and the Rust
 GUI play audible click/cue notes through the drum module and store every live
 stroke locally as training data for future models.
 
-Run in a terminal with `cd ~/Developer/agent-playground/DrumsCLIFramework &&
+Run in a terminal with `cd DrumsCLIFramework &&
 source .venv/bin/activate`.
 
 ---
@@ -170,7 +170,7 @@ drum-bench compare --reference /path/to/song.mid --session latest \
 ## 5. Play: Rust GUI live
 
 ```bash
-cd ~/Developer/agent-playground/drum-bench-rs
+cd drum-bench-rs
 cargo run --release -p drum-bench-gui
 ```
 

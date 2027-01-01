@@ -22,7 +22,7 @@ If you skip this, the apps use the normal defaults
 `~/.config/drum-bench/gui_settings.json`), which are also shared.
 
 The full Rust GUI release binary is already built locally at
-`~/Developer/agent-playground/drum-bench-rs/target/release/drum-bench-gui`,
+`drum-bench-rs/target/release/drum-bench-gui`,
 so the launch command below starts immediately (Cargo rebuilds only if the
 source changed).
 
@@ -33,7 +33,7 @@ source changed).
 ### A1. Launch — Monitor screen (tab 1)
 
 ```bash
-cd ~/Developer/agent-playground/drum-bench-rs
+cd drum-bench-rs
 cargo run --release -p drum-bench-gui
 ```
 
@@ -91,7 +91,7 @@ Try:
    tags, then **Save changes** → updated everywhere in the UI.
 4. From the Python side (new terminal, env vars exported):
    ```bash
-   cd ~/Developer/agent-playground/DrumsCLIFramework
+   cd DrumsCLIFramework
    source .venv/bin/activate
    drum-bench chart export "Demo rock groove" --format musicxml \
      --out "$HOME/drum-bench-test/sample.musicxml"
@@ -158,7 +158,7 @@ Try:
 Use a terminal with the same env vars, then:
 
 ```bash
-cd ~/Developer/agent-playground/DrumsCLIFramework
+cd DrumsCLIFramework
 source .venv/bin/activate
 drum-bench version              # 0.1.0
 drum-bench profiles             # alesis_nitro, roland_default (default), yamaha_dtx
@@ -277,11 +277,11 @@ drum-bench drill --mock --stage --play-along
 
 ```bash
 # Python — expected: 1102 passed
-cd ~/Developer/agent-playground/DrumsCLIFramework
+cd DrumsCLIFramework
 .venv/bin/python -m pytest -q
 
 # Rust — expected: 352 passed (258 core, 51 midi, 19 storage, 24 gui)
-cd ~/Developer/agent-playground/drum-bench-rs
+cd drum-bench-rs
 cargo test --workspace
 ```
 
