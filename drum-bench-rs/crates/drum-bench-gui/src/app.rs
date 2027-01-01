@@ -454,6 +454,8 @@ pub struct LibraryState {
     pub ascii_book: String,
     pub ascii_page: String,
     pub file_path: String,
+    pub omr_download_rx: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    pub omr_download_status: Option<String>,
     pub edit: ChartEditDraft,
     pub edit_for: Option<String>,
     pub delete_armed: Option<String>,
@@ -474,6 +476,8 @@ impl Default for LibraryState {
             ascii_book: String::new(),
             ascii_page: String::new(),
             file_path: String::new(),
+            omr_download_rx: None,
+            omr_download_status: None,
             edit: ChartEditDraft::default(),
             edit_for: None,
             delete_armed: None,
@@ -4674,5 +4678,183 @@ fn run_omr_scan(input_path: &str) -> Result<(PathBuf, PathBuf, String), String> 
             let _ = std::fs::remove_dir_all(&out_dir);
             Err("OMR scan completed but produced no .musicxml file.".to_string())
         }
+    }
+}
+
+/// Pre-trained OMR model presets hosted on GitHub Releases (`v0.1.0-omr`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OmrModelPreset {
+    Accurate,
+    Fast,
+}
+
+impl OmrModelPreset {
+    pub fn filename(self) -> &'static str {
+        match self {
+            Self::Accurate => "drum_yolo11l_a100_final.pt",
+            Self::Fast => "drum_yolo11s_fast.onnx",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Accurate => "Best accuracy (146 MB · mAP50 0.918)",
+            Self::Fast => "Fast / lightweight (36 MB · ONNX)",
+        }
+    }
+
+    pub fn url(self) -> &'static str {
+        match self {
+            Self::Accurate => "https://github.com/HarelKC/drumbench/releases/download/v0.1.0-omr/drum_yolo11l_a100_final.pt",
+            Self::Fast => "https://github.com/HarelKC/drumbench/releases/download/v0.1.0-omr/drum_yolo11s_fast.onnx",
+        }
+    }
+}
+
+/// Best-effort system RAM detection in whole GiB (zero extra dependencies).
+fn detect_system_ram_gib() -> Option<u64> {
+    if cfg!(target_os = "macos") {
+        let out = std::process::Command::new("sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()?;
+        let bytes: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        return Some(bytes / (1024 * 1024 * 1024));
+    }
+    if cfg!(target_os = "linux") {
+        let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
+        for line in meminfo.lines() {
+            if let Some(rest) = line.strip_prefix("MemTotal:") {
+                let kib: u64 = rest.split_whitespace().next()?.parse().ok()?;
+                return Some(kib / (1024 * 1024));
+            }
+        }
+    }
+    None
+}
+
+/// Recommend the best OMR model for this machine's hardware specs.
+pub fn detect_recommended_omr_model() -> (OmrModelPreset, String) {
+    let cores = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    let ram_gib = detect_system_ram_gib();
+    let is_apple_silicon = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+
+    let preset = if is_apple_silicon && ram_gib.unwrap_or(16) >= 12 {
+        OmrModelPreset::Accurate
+    } else if ram_gib.unwrap_or(0) >= 16 && cores >= 6 {
+        OmrModelPreset::Accurate
+    } else {
+        OmrModelPreset::Fast
+    };
+
+    let spec = match ram_gib {
+        Some(gb) if is_apple_silicon => format!("Apple Silicon · {gb} GB RAM · {cores} cores"),
+        Some(gb) => format!("{gb} GB RAM · {cores} cores"),
+        None => format!("{cores} CPU cores"),
+    };
+    let note = match preset {
+        OmrModelPreset::Accurate => format!("{spec} — Best accuracy recommended"),
+        OmrModelPreset::Fast => format!("{spec} — Fast ONNX recommended"),
+    };
+    (preset, note)
+}
+
+/// Locate the `omr/models` directory (or fallback to `omr/models` relative to cwd).
+fn resolve_omr_models_dir() -> PathBuf {
+    if let Ok(cwd) = std::env::current_dir() {
+        for ancestor in cwd.ancestors().take(5) {
+            if ancestor.join("omr").is_dir() {
+                return ancestor.join("omr").join("models");
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors().take(6) {
+            if ancestor.join("omr").is_dir() {
+                return ancestor.join("omr").join("models");
+            }
+        }
+    }
+    PathBuf::from("omr").join("models")
+}
+
+impl DrumBenchApp {
+    /// Return the filename of the currently active/installed OMR model, if any.
+    pub fn installed_omr_model_label(&self) -> Option<String> {
+        resolve_omr_root_and_model().ok().map(|(_, path)| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("model")
+                .to_string()
+        })
+    }
+
+    /// Check whether a preset model file is already downloaded locally.
+    pub fn is_omr_preset_installed(&self, preset: OmrModelPreset) -> bool {
+        resolve_omr_models_dir().join(preset.filename()).is_file()
+    }
+
+    /// Poll any in-flight background OMR model download.
+    pub fn poll_omr_download(&mut self) {
+        let Some(rx) = &self.library.omr_download_rx else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(msg)) => {
+                self.library.omr_download_rx = None;
+                self.library.omr_download_status = None;
+                self.library.flash = Some(Flash::ok(msg));
+            }
+            Ok(Err(err)) => {
+                self.library.omr_download_rx = None;
+                self.library.omr_download_status = None;
+                self.library.flash = Some(Flash::err(err));
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.library.omr_download_rx = None;
+                self.library.omr_download_status = None;
+                self.library.flash = Some(Flash::err("Model download stopped unexpectedly."));
+            }
+        }
+    }
+
+    /// Download an OMR model preset from GitHub Releases in a background thread.
+    pub fn start_omr_model_download(&mut self, preset: OmrModelPreset) {
+        if self.library.omr_download_rx.is_some() {
+            return;
+        }
+        let models_dir = resolve_omr_models_dir();
+        let target = models_dir.join(preset.filename());
+        let tmp = models_dir.join(format!("{}.part", preset.filename()));
+        let url = preset.url().to_string();
+        let name = preset.filename().to_string();
+
+        self.library.omr_download_status = Some(format!("Downloading {name}..."));
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.library.omr_download_rx = Some(rx);
+
+        std::thread::spawn(move || {
+            let result = (|| -> Result<String, String> {
+                std::fs::create_dir_all(&models_dir)
+                    .map_err(|e| format!("Could not create {}: {e}", models_dir.display()))?;
+                let status = std::process::Command::new("curl")
+                    .args(["-fsSL", "-o", &tmp.to_string_lossy(), &url])
+                    .status()
+                    .map_err(|e| format!("Failed to run curl: {e}"))?;
+                if !status.success() {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(format!("Download failed for {name} (exit {status})."));
+                }
+                std::fs::rename(&tmp, &target).map_err(|e| {
+                    let _ = std::fs::remove_file(&tmp);
+                    format!("Could not save {name}: {e}")
+                })?;
+                Ok(format!("Downloaded OMR model {name} — ready to scan images & PDFs."))
+            })();
+            let _ = tx.send(result);
+        });
     }
 }

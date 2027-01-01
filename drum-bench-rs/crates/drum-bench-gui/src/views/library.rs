@@ -9,6 +9,11 @@ use eframe::egui::{self, Align, Layout, RichText, TextStyle, Ui};
 
 /// Draw the Library screen.
 pub fn show(app: &mut DrumBenchApp, ui: &mut Ui) {
+    app.poll_omr_download();
+    if app.library.omr_download_rx.is_some() {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+    }
+
     // Drag-and-drop import of chart files.
     let dropped: Vec<std::path::PathBuf> = ui.ctx().input(|input| {
         input
@@ -241,6 +246,64 @@ pub fn show(app: &mut DrumBenchApp, ui: &mut Ui) {
                     ui,
                     "Supports .musicxml, .xml, .mxl, .mid, .midi, .abc, .txt, .tab, plus drum-sheet images/PDFs (.png, .jpg, .pdf via OMR) — or drop a file here.",
                 );
+
+                ui.add_space(12.0);
+                theme::divider(ui);
+                ui.add_space(10.0);
+                let (recommended, spec_note) = crate::app::detect_recommended_omr_model();
+                let installed = app.installed_omr_model_label();
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("Sheet scanner model (OMR)")
+                            .size(theme::FONT_EMPHASIS)
+                            .strong()
+                            .color(theme::TEXT),
+                    );
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if let Some(ref model_name) = installed {
+                            theme::badge(ui, &format!("Ready: {model_name}"), theme::TEAL);
+                        } else {
+                            theme::badge(ui, "Not downloaded", theme::AMBER);
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                theme::caption(ui, &spec_note);
+                ui.add_space(6.0);
+                if let Some(ref status) = app.library.omr_download_status {
+                    theme::secondary(ui, status);
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let other = match recommended {
+                            crate::app::OmrModelPreset::Accurate => crate::app::OmrModelPreset::Fast,
+                            crate::app::OmrModelPreset::Fast => crate::app::OmrModelPreset::Accurate,
+                        };
+                        if !app.is_omr_preset_installed(recommended)
+                            && theme::primary_button(
+                                ui,
+                                &format!("Download recommended · {}", recommended.label()),
+                            )
+                            .clicked()
+                        {
+                            app.start_omr_model_download(recommended);
+                        }
+                        if !app.is_omr_preset_installed(other)
+                            && theme::secondary_button(
+                                ui,
+                                &format!("Download {}", other.label()),
+                            )
+                            .clicked()
+                        {
+                            app.start_omr_model_download(other);
+                        }
+                        if app.is_omr_preset_installed(recommended)
+                            && app.is_omr_preset_installed(other)
+                        {
+                            theme::caption(ui, "Both Accurate & Fast models are installed.");
+                        }
+                    });
+                }
             });
 
             // ----------------------------------------------------------
